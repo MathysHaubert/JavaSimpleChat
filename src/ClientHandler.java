@@ -2,6 +2,7 @@ import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
 import java.net.Socket;
+import java.util.HashMap;
 
 public class ClientHandler implements Runnable {
     private Socket clientSocket;
@@ -33,8 +34,9 @@ public class ClientHandler implements Runnable {
 
                 MessageDTO id = new MessageDTO();
                 id.type = MessageTypeEnum.IDENTIFICATION;
-                id.from = ClientManagerSingleton.getServerUuid();
-                id.to = identificationMessage.from;
+                id.from = ClientManagerSingleton.getServerUuid().toString();
+                id.to = identificationMessage.from.toString();
+                id.content = GroupManagerSingleton.getInstance().getGroups();
                 synchronized (out) { // Not sur about how this works
                     out.writeObject(id);
                     out.flush();
@@ -43,9 +45,15 @@ public class ClientHandler implements Runnable {
 
             while (true) {
                 MessageDTO message = (MessageDTO) in.readObject();
+
                 if (message.to.toString().equals(ClientManagerSingleton.getServerUuid().toString())) {
                     System.out.println(message.content);
-                } else {
+                } else if (
+                        ClientManagerSingleton
+                                .getInstance()
+                                .getClients()
+                                .containsKey(message.to.toString())
+                ) {
                     ObjectOutputStream targetOut = ClientManagerSingleton.getInstance()
                             .getOutputs()
                             .get(message.to.toString());
@@ -57,6 +65,24 @@ public class ClientHandler implements Runnable {
                         }
                     } else {
                         System.err.println("Target client not found: " + message.to.toString());
+                    }
+                } else if (GroupManagerSingleton
+                        .getInstance()
+                        .getGroups()
+                        .containsKey(message.to)) {
+                    HashMap members = GroupManagerSingleton
+                            .getInstance()
+                            .getGroups()
+                            .get(message.to)
+                            .members;
+                    if (!members.containsKey(message.from)) {
+                        members.put(message.from,out);
+                    }
+                    for (Object value: members
+                            .values()) {
+                        ObjectOutputStream out = (ObjectOutputStream) value;
+                        out.writeObject(message);
+                        out.flush();
                     }
                 }
             }

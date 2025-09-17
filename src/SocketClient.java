@@ -1,6 +1,7 @@
 import java.io.*;
 import java.net.Socket;
 import java.net.SocketTimeoutException;
+import java.util.HashMap;
 import java.util.Scanner;
 import java.util.UUID;
 
@@ -29,7 +30,7 @@ public class SocketClient implements Runnable {
 
                 MessageDTO id = new MessageDTO();
                 id.type = MessageTypeEnum.IDENTIFICATION;
-                id.from = uuid;
+                id.from = uuid.toString();
                 // No id.to because serveur is unknow at this state
                 out.writeObject(id);
                 out.flush();
@@ -39,10 +40,18 @@ public class SocketClient implements Runnable {
                         try {
                             MessageDTO message = (MessageDTO) in.readObject();
                             if (MessageTypeEnum.IDENTIFICATION.equals(message.type)) {
-                                SERVER_ID = message.from;
+                                SERVER_ID = UUID.fromString(message.from);
                                 System.out.println("Connected to server: " + SERVER_ID);
-                            } else {
-                                System.out.println("Received: " + message.content);
+                                HashMap groups = (HashMap) message.content;
+                                System.out.println("List of groups available:");
+                                for (Object group : groups.values()) {
+                                    if (group instanceof Group) {
+                                        System.out.println(((Group) group).groupName);
+                                    }
+                                }
+                            } else if (!message.from.equals(uuid.toString())){
+                                String receiver = message.from.equals(SERVER_ID) ? "Server:" : message.from;
+                                System.out.println("Received from " + receiver +": " + message.content);
                             }
                         } catch (IOException | ClassNotFoundException e) {
                             System.err.println("Connection lost or error reading message: " + e.getMessage());
@@ -58,24 +67,19 @@ public class SocketClient implements Runnable {
                 Scanner scanner = new Scanner(System.in);
                 System.out.println("Destination (empty for server): ");
                 String toString = scanner.nextLine();
-                UUID to;
+                String to;
                 if (toString.isEmpty() || toString.isBlank()) {
-                    to = SERVER_ID;
+                    to = SERVER_ID.toString();
                 } else {
-                    try {
-                        to = UUID.fromString(toString);
-                    } catch (IllegalArgumentException e) {
-                        System.out.println("Invalid UUID, sending to server instead.");
-                        to = SERVER_ID;
-                    }
+                    to = toString;
                 }
 
                 while (true) {
                     System.out.println("Message: ");
                     String message = scanner.nextLine();
                     MessageDTO mess = new MessageDTO();
-                    mess.to = to;
-                    mess.from = uuid;
+                    mess.to = to.toString();
+                    mess.from = uuid.toString();
                     mess.content = message;
                     mess.type = MessageTypeEnum.MESSAGE;
                     out.writeObject(mess);
